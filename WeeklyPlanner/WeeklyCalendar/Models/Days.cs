@@ -1,4 +1,4 @@
-namespace WeeklyPlanner.Models;
+namespace WeeklyCalendar.Models;
 
 [Flags]
 public enum Days
