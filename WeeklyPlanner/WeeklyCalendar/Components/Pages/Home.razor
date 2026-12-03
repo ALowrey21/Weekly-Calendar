@@ -1,7 +1,263 @@
-﻿@page "/"
+@page "/"
+@rendermode InteractiveServer
+@inject Planner Planner
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Weekly Calendar</PageTitle>
 
-<h1>Hello, world!</h1>
+<div class="planner-page">
 
-Welcome to your new app.
+    @* ---------- Top bar: app name, current week, actions ---------- *@
+    <header class="top-bar">
+        <h1 class="app-name">Weekly Calendar</h1>
+        <span class="week-label">Week @_currentWeek</span>
+
+        <div class="top-actions">
+            <button class="btn" @onclick="OpenAddForm">Add</button>
+
+            <div class="edit-dropdown">
+                @* Disabled until an obligation is selected on the planner *@
+                <button class="btn" disabled="@(_selected is null)" @onclick="ToggleEditMenu">Edit ▾</button>
+
+                @if (_showEditMenu)
+                {
+                    <div class="edit-menu">
+                        <button @onclick="OpenEditForm">Edit</button>
+                        <button @onclick="RemoveSelectedForThisWeek">Remove for this week</button>
+                        <button @onclick="RequestDelete">Delete</button>
+                    </div>
+                }
+            </div>
+
+            <button class="btn" @onclick="RequestNewWeek">New Week</button>
+        </div>
+    </header>
+
+    @* ---------- Overlap warning (shown after a save that overlaps something) ---------- *@
+    @if (_overlapWarning is not null)
+    {
+        <div class="overlap-warning">
+            <span>@_overlapWarning</span>
+            <button class="dismiss-button" @onclick="DismissWarning">✕</button>
+        </div>
+    }
+
+    @* ---------- Body: calendar (left) | side column (right) ---------- *@
+    <div class="planner-body">
+        <div class="calendar-panel">
+            <WeekGrid Items="_scheduled"
+                      SelectedId="_selected?.Id"
+                      OnSelect="SelectItem" />
+        </div>
+
+                <aside class="side-panel">
+            @* Top: unscheduled items *@
+            <section class="unscheduled-section">
+                <UnscheduledList Items="_unscheduled"
+                                 Courses="_courses"
+                                 SelectedId="_selected?.Id"
+                                 OnSelect="SelectItem" />
+            </section>
+
+            @* Middle: details of the selected obligation *@
+            <section class="details-section">
+                <ObligationDetails Item="_selected" Courses="_courses" />
+            </section>
+
+            @* Bottom: only shows once something has been removed this week *@
+            @if (_removed.Count > 0)
+            {
+                <section class="removed-section">
+                    <RemovedList Items="_removed" OnRestore="RestoreItem" />
+                </section>
+            }
+        </aside>
+    </div>
+</div>
+
+@* ---------- Popups (only one shows at a time) ---------- *@
+@if (_showForm)
+{
+    <ObligationForm Existing="_editing"
+                    Courses="_courses"
+                    OnSave="HandleFormSave"
+                    OnCancel="CloseForm" />
+}
+
+@if (_showDeleteConfirm)
+{
+    <ConfirmDialog Title="Delete obligation?"
+                   Message="@_deleteMessage"
+                   ConfirmText="Delete"
+                   OnConfirm="ConfirmDelete"
+                   OnCancel="CancelDelete" />
+}
+
+@if (_showNewWeekConfirm)
+{
+    <ConfirmDialog Title="Start a new week?"
+                   Message="One-time obligations will be deleted, and anything removed this week will come back."
+                   ConfirmText="Start new week"
+                   OnConfirm="ConfirmNewWeek"
+                   OnCancel="CancelNewWeek" />
+}
+
+@code {
+    // ----- Data from the Planner (refreshed after every change) -----
+    private List<Obligation> _scheduled = new();
+    private List<Obligation> _unscheduled = new();
+    private List<Obligation> _removed = new();
+    private List<Course> _courses = new();
+    private int _currentWeek;
+
+    // ----- Selection -----
+    private Obligation? _selected;
+
+    // ----- Popup / menu state -----
+    private bool _showEditMenu;
+    private bool _showForm;
+    private Obligation? _editing;          // null = add mode, otherwise the item being edited
+    private bool _showDeleteConfirm;
+    private string _deleteMessage = "";
+    private bool _showNewWeekConfirm;
+    private string? _overlapWarning;       // null = no warning showing
+
+    // Runs once when the page first loads
+    protected override void OnInitialized()
+    {
+        RefreshData();
+    }
+
+    // Re-reads everything from the Planner so the screen matches the data
+    private void RefreshData()
+    {
+        _scheduled = Planner.GetScheduledThisWeek();
+        _unscheduled = Planner.GetUnscheduledThisWeek();
+        _removed = Planner.GetRemovedThisWeek();
+        _courses = Planner.GetCourses();
+        _currentWeek = Planner.GetCurrentWeek();
+        if(_selected is not null) {
+            _selected = Planner.GetById(_selected.Id);
+        }
+    }
+
+    // Called by the grid or the unscheduled list when an item is clicked
+    private void SelectItem(Guid id)
+    {
+        _selected = Planner.GetById(id);
+        _showEditMenu = false;
+    }
+
+    // ----- Add / Edit -----
+    private void OpenAddForm()
+    {
+        _editing = null;
+        _showForm = true;
+        _showEditMenu = false;
+    }
+
+    private void ToggleEditMenu()
+    {
+        _showEditMenu = !_showEditMenu;
+    }
+
+    private void OpenEditForm()
+    {
+        _editing = _selected;
+        _showForm = true;
+        _showEditMenu = false;
+    }
+
+    // The form calls this through OnSave once the obligation passes Validate()
+    private void HandleFormSave(Obligation obligation)
+    {
+        if(_editing is null) {
+            Planner.Add(obligation);
+        } else {
+            Planner.Update(obligation);
+        }
+        var overlaps = Planner.FindOverlaps(obligation);
+        if (overlaps.Count > 0) {
+            _overlapWarning = $"'{obligation.Title}' overlaps with: {string.Join(", ", overlaps.Select(o => o.Title))}";
+        } else {
+            _overlapWarning = null;
+        }
+        CloseForm();
+        _selected = obligation;
+        RefreshData();
+    }
+
+    private void CloseForm()
+    {
+        _showForm = false;
+        _editing = null;
+    }
+
+    private void DismissWarning()
+    {
+        _overlapWarning = null;
+    }
+
+    // ----- Remove for this week -----
+    private void RemoveSelectedForThisWeek()
+    {
+        if(_selected is not null) {
+            Planner.RemoveForThisWeek(_selected.Id);
+        }
+        _selected = null;
+        _showEditMenu = false;
+        RefreshData();
+    }
+
+     // ----- Restore (from the "Removed this week" list) -----
+    private void RestoreItem(Guid id)
+    {
+        Planner.RestoreForThisWeek(id);
+        _selected = Planner.GetById(id);
+        RefreshData();
+    }
+
+    // ----- Delete -----
+    private void RequestDelete()
+    {
+        if (_selected is null) return;
+        if(_selected is Course) {
+            _deleteMessage = "This will also delete all assignments related to this course. Would you still like to delete the course?";
+        } else {
+            _deleteMessage = $"Delete {_selected.Title}?";
+        }
+        _showDeleteConfirm = true;
+        _showEditMenu = false;
+    }
+
+    private void ConfirmDelete()
+    {
+        if (_selected is null) return;
+        Planner.Delete(_selected.Id);
+        _selected = null;
+        _showDeleteConfirm = false;
+        RefreshData();
+    }
+
+    private void CancelDelete()
+    {
+        _showDeleteConfirm = false;
+    }
+
+    // ----- New week -----
+    private void RequestNewWeek()
+    {
+        _showNewWeekConfirm = true;
+    }
+
+    private void ConfirmNewWeek()
+    {
+        Planner.StartNewWeek();
+        _showNewWeekConfirm = false;
+        RefreshData();
+    }
+
+    private void CancelNewWeek()
+    {
+        _showNewWeekConfirm = false;
+    }
+}

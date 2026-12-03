@@ -3,6 +3,9 @@
 ##
 ## Get latest from `dotnet new gitignore`
 
+#Planner file
+planner.json
+
 # dotenv files
 .env
 

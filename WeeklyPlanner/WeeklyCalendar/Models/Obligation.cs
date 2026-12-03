@@ -58,7 +58,7 @@ public abstract class Obligation {
         } else if (IsOneTime()) {
             return week == StartWeek;
         } else {
-            return (week - StartWeek) % RepeatEveryWeeks.Value == 0;
+            return (week - StartWeek) % RepeatEveryWeeks!.Value == 0;
         }
     }
 
@@ -69,8 +69,8 @@ public abstract class Obligation {
         } else if (!OccursOn(other.Days)) {
             return false;
         } else {
-            bool startsBeforeOtherEnds = StartTime.Value < other.EndTime.Value;
-            bool otherStartsBeforeThisEnds = other.StartTime.Value < EndTime.Value;
+            bool startsBeforeOtherEnds = StartTime!.Value < other.EndTime!.Value;
+            bool otherStartsBeforeThisEnds = other.StartTime!.Value < EndTime!.Value;
             return startsBeforeOtherEnds && otherStartsBeforeThisEnds;
         }
     }

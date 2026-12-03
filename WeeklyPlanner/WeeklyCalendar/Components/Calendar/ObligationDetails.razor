@@ -1,0 +1,84 @@
+@* Bottom-right panel: details of the selected obligation *@
+
+<div class="details-panel">
+    @if (Item is null)
+    {
+        <p class="empty-text">Select an obligation to see its details.</p>
+    }
+    else
+    {
+        <h2>@Item.Title</h2>
+        <p class="details-type">@Item.GetTypeName()</p>
+
+        @if (!string.IsNullOrWhiteSpace(Item.Description))
+        {
+            <p class="details-description">@Item.Description</p>
+        }
+
+        <dl>
+            <dt>Days</dt>
+            <dd>@FormatDays(Item)</dd>
+
+            <dt>Time</dt>
+            <dd>@FormatTimeRange(Item)</dd>
+
+            <dt>Repeats</dt>
+            <dd>@FormatRepeat(Item)</dd>
+
+            @if (Item is Assignment assignment)
+            {
+                <dt>Course</dt>
+                <dd>@CourseName(assignment.CourseID)</dd>
+
+                <dt>Due</dt>
+                <dd>@(assignment.DueDay?.ToString() ?? "—")</dd>
+            }
+        </dl>
+    }
+</div>
+
+@code {
+    // ----- Parameters (passed in from Home) -----
+    [Parameter] public Obligation? Item { get; set; }                 // null = nothing selected
+    [Parameter] public List<Course> Courses { get; set; } = new();     // to look up a course's title
+
+    // e.g. "Mon, Wed, Fri", or "—" for none
+    private string FormatDays(Obligation item)
+    {
+         if (item.Days == Days.None)
+        {
+            return "—";
+        }
+        return item.Days.ToString();
+    }
+
+    // e.g. "8:00 AM – 9:15 AM", or "—" if unscheduled
+    private string FormatTimeRange(Obligation item)
+    {
+        if (item.StartTime is null || item.EndTime is null)
+        {
+            return "—";
+        }
+        return $"{item.StartTime.Value:h:mm tt} – {item.EndTime.Value:h:mm tt}";
+    }
+
+    // e.g. "Every week", "Every 2 weeks", "One time"
+    private string FormatRepeat(Obligation item)
+    {
+        if (item.IsOneTime())
+        {
+            return "One time";
+        }
+        if (item.RepeatEveryWeeks == 1)
+        {
+            return "Every week";
+        }
+        return $"Every {item.RepeatEveryWeeks} weeks";
+    }
+
+    // The title of the course with this Id
+    private string CourseName(Guid courseId)
+    {
+        return Courses.Find(c => c.Id == courseId)?.Title ?? "—";
+    }
+}

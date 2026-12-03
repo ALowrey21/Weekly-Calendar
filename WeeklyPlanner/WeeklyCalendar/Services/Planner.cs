@@ -42,7 +42,7 @@ public class Planner {
     }
 
     public void Delete(Guid id) {
-        Obligation obligation = _obligations.Find(o => o.Id == id);
+        Obligation? obligation = _obligations.Find(o => o.Id == id);
         if(obligation == null) {
             return;
         }
@@ -54,7 +54,7 @@ public class Planner {
     }
 
     public void RemoveForThisWeek(Guid id) {
-        Obligation obligation = _obligations.Find(o => o.Id == id);
+        Obligation? obligation = _obligations.Find(o => o.Id == id);
         if( obligation != null) {
             obligation.RemovedThisWeek = true;
         }
@@ -62,7 +62,7 @@ public class Planner {
     }
 
     public void RestoreForThisWeek(Guid id) {
-        Obligation obligation = _obligations.Find(o => o.Id == id);
+        Obligation? obligation = _obligations.Find(o => o.Id == id);
         if( obligation != null) {
             obligation.RemovedThisWeek = false;
         }
@@ -103,6 +103,10 @@ public class Planner {
 
     public List<Obligation> GetUnscheduledThisWeek() {
         return _obligations.Where(o => o.IsActiveInWeek(_currentWeek) && !o.IsScheduled()).ToList();
+    }
+
+    public List<Obligation> GetRemovedThisWeek() {
+        return _obligations.Where(o => o.RemovedThisWeek).ToList();
     }
 
     public List<Obligation> FindOverlaps(Obligation obligation) {

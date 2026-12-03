@@ -1,0 +1,20 @@
+@* Bottom of the right column: items removed for this week. Click a title to restore it. *@
+
+<div class="removed-list">
+    <h2>Removed this week</h2>
+    <ul>
+        @foreach (var item in Items)
+        {
+            <li title="Click to restore: @item.Title"
+                @onclick="() => OnRestore.InvokeAsync(item.Id)">
+                @item.Title
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    // ----- Parameters (passed in from Home) -----
+    [Parameter] public List<Obligation> Items { get; set; } = new();     // removed items
+    [Parameter] public EventCallback<Guid> OnRestore { get; set; }       // tells Home which item to restore
+}

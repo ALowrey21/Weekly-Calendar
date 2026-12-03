@@ -1,0 +1,144 @@
+@* Weekly grid: 7 day columns, hour lines from 5 AM to 11 PM.
+   Each scheduled obligation is drawn as a block positioned by its time. *@
+
+<div class="week-grid">
+    <div class="grid-header">
+        <div class="time-col-header"></div>
+        @foreach (var day in WeekDays)
+        {
+            <div class="day-header @DayColumnClass(day)">@day</div>
+        }
+    </div>
+
+    <div class="grid-body" style="height: @(GridHeightPx)px; --hour-height: @(PixelsPerHour)px;">
+        @* Hour labels down the left side *@
+        <div class="time-col">
+            @for (int hour = StartHour; hour < EndHour; hour++)
+            {
+                <div class="hour-label" style="top: @(HourTopPx(hour))px">@FormatHour(hour)</div>
+            }
+        </div>
+
+        @* One column per day; blocks are positioned inside it *@
+        @foreach (var day in WeekDays)
+        {
+            <div class="day-col @DayColumnClass(day)">
+                @foreach (var item in Items.Where(o => o.OccursOn(day)))
+                {
+                    <div class="block @BlockCssClass(item)"
+                         style="top: @(TopPx(item))px; height: @(HeightPx(item))px"
+                         @onclick="() => OnSelect.InvokeAsync(item.Id)">
+                        <span class="block-title">@item.Title</span>
+                        <span class="block-time">@FormatTimeRange(item)</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    // ----- Parameters (passed in from Home) -----
+    [Parameter] public List<Obligation> Items { get; set; } = new();   // scheduled items this week
+    [Parameter] public Guid? SelectedId { get; set; }                  // to highlight the selected block
+    [Parameter] public EventCallback<Guid> OnSelect { get; set; }      // tells Home which item was clicked
+
+    // ----- Grid settings -----
+    private const int StartHour = 0;      // 12 AM
+    private const int EndHour = 24;       // Midnight
+    private const int PixelsPerHour = 36;
+
+    private static readonly Days[] WeekDays =
+        { Days.Mon, Days.Tue, Days.Wed, Days.Thu, Days.Fri, Days.Sat, Days.Sun };
+
+    private int GridHeightPx => (EndHour - StartHour) * PixelsPerHour;
+
+    // How far down the grid an hour line sits
+    private int HourTopPx(int hour)
+    {
+        return (hour - StartHour) * PixelsPerHour;
+    }
+
+    // How far down the block starts: minutes after 5 AM, converted to pixels
+    private double TopPx(Obligation item)
+    {
+        TimeOnly time = item.StartTime!.Value;
+        double sinceMidnight = time.Hour * 60.0 + time.Minute;
+        double sinceStart = sinceMidnight - StartHour * 60;
+        double conversion = PixelsPerHour / 60.0;
+        return sinceStart * conversion;
+    }
+
+    //How tall is the Obligation in pixels
+    private double HeightPx(Obligation item)
+    {
+        TimeOnly start = item.StartTime!.Value;
+        TimeOnly end = item.EndTime!.Value;
+        double starting = start.Hour * 60.0 + start.Minute;
+        double ending = end.Hour * 60.0 + end.Minute;
+        double conversion = PixelsPerHour / 60.0;
+        double length = ending - starting;
+        return length * conversion;
+    }
+
+    // e.g. 5 -> "5 AM", 12 -> "12 PM", 23 -> "11 PM"
+    private string FormatHour(int hour)
+    {
+        var time = new TimeOnly(hour, 0);
+        return time.ToString("h tt");
+    }
+
+    // e.g. "2:30 PM – 3:15 PM"   (hint: TimeOnly.ToString("h:mm tt"))
+    private string FormatTimeRange(Obligation item)
+    {
+        if (item.IsOneTime())
+        {
+            return "One time";
+        }
+        if (item.RepeatEveryWeeks == 1)
+        {
+            return "Every week";
+        }
+        return $"Every {item.RepeatEveryWeeks} weeks";
+    }
+
+    // CSS classes for color by type, and a highlight when selected
+    private string BlockCssClass(Obligation item)
+    {
+        string typeClass;
+        if (item is Course)
+        {
+            typeClass = "block-course";
+        }
+        else if (item is Assignment)
+        {
+            typeClass = "block-assignment";
+        }
+        else
+        {
+            typeClass = "block-other";
+        }
+
+        if (item.Id == SelectedId)
+        {
+            return typeClass + " selected";
+        }
+        return typeClass;
+    }
+
+    //Marks Saturday so CSS can draw the thicker Friday/Saturday line
+    private string DayColumnClass(Days day)
+    {
+        if (day == Days.Sat)
+        {
+            return "weekend-start";
+        }
+        return "";
+    }
+
+     // Keeps a time (in minutes since midnight) inside the grid: 5 AM to 11 PM
+    private double ClampToGrid(double minutes)
+    {
+        return Math.Clamp(minutes, StartHour * 60, EndHour * 60);
+    }
+}

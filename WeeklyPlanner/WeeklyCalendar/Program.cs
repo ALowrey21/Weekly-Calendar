@@ -1,10 +1,16 @@
 using WeeklyCalendar.Components;
+using WeeklyCalendar.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+builder.Services.AddSingleton(new PlannerStorage(
+    Path.Combine(builder.Environment.ContentRootPath, "planner.json")));
+builder.Services.AddSingleton<Planner>();
 
 var app = builder.Build();
 

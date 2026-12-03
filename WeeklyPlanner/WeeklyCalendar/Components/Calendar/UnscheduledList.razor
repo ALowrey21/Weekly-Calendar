@@ -1,0 +1,41 @@
+@* Left panel: obligations this week that have no days/times *@
+
+<div class="unscheduled-list">
+    <h2>Unscheduled</h2>
+
+    @if (Items.Count == 0)
+    {
+        <p class="empty-text">Nothing unscheduled this week.</p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var item in Items)
+            {
+                <li class="@(item.Id == SelectedId ? "selected" : "")"
+                    @onclick="() => OnSelect.InvokeAsync(item.Id)">
+                    <span class="item-title">@item.Title</span>
+                    <span class="item-extra">@DueText(item)</span>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    // ----- Parameters (passed in from Home) -----
+    [Parameter] public List<Obligation> Items { get; set; } = new();
+    [Parameter] public List<Course> Courses { get; set; } = new();
+    [Parameter] public Guid? SelectedId { get; set; }
+    [Parameter] public EventCallback<Guid> OnSelect { get; set; }
+
+    // e.g. "due Fri" for assignments with a due day, otherwise ""
+    private string DueText(Obligation item)
+    {
+        if (item is Assignment a && a.DueDay is not null)
+        {
+            return $"due {a.DueDay}";
+        }
+        return "";
+    }
+}

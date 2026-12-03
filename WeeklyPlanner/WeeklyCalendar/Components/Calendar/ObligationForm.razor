@@ -1,0 +1,225 @@
+@* Popup form for adding or editing an obligation.
+   Works on a copy of the values: nothing in the Planner changes until Save. *@
+
+<div class="popup-backdrop">
+    <div class="popup">
+        <h2>@(IsEditMode ? "Edit obligation" : "Add obligation")</h2>
+
+        @* Type can only be chosen when adding *@
+        @if (!IsEditMode)
+        {
+            <label class="field">
+                Type
+                <select @bind="_type">
+                    <option value="Course">Course</option>
+                    <option value="Assignment">Assignment</option>
+                    <option value="Other">Other</option>
+                </select>
+            </label>
+        }
+
+        <label class="field">
+            Title
+            <input @bind="_title" maxlength="@Obligation.MaxTitleLength" />
+        </label>
+
+        <label class="field">
+            Description
+            <textarea @bind="_description" maxlength="@Obligation.MaxDescriptionLength"></textarea>
+        </label>
+
+        <fieldset class="day-picker">
+            <legend>Days</legend>
+            @foreach (var day in AllDays)
+            {
+                <label class="day-option">
+                    <input type="checkbox" checked="@IsDaySelected(day)" @onchange="() => ToggleDay(day)" />
+                    @day
+                </label>
+            }
+        </fieldset>
+
+        <div class="time-row">
+            <label class="field">
+                Start
+                <input type="time" @bind="_startTime" />
+            </label>
+            <label class="field">
+                End
+                <input type="time" @bind="_endTime" />
+            </label>
+        </div>
+
+        @* Assignment-only fields *@
+        @if (_type == "Assignment")
+        {
+            <label class="field">
+                Course
+                <select @bind="_courseIdText">
+                    <option value="">-- choose a course --</option>
+                    @foreach (var course in Courses)
+                    {
+                        <option value="@course.Id">@course.Title</option>
+                    }
+                </select>
+            </label>
+
+            <label class="field">
+                Due day
+                <select @bind="_dueDayText">
+                    <option value="">None</option>
+                    @foreach (var day in AllDays)
+                    {
+                        <option value="@day">@day</option>
+                    }
+                </select>
+            </label>
+        }
+
+        @* Repeat option for Assignment and Other (courses always repeat weekly) *@
+        @if (_type != "Course")
+        {
+            <label class="field inline">
+                <input type="checkbox" @bind="_repeats" />
+                Repeats
+            </label>
+
+            @if (_repeats)
+            {
+                <label class="field inline">
+                    Every
+                    <input type="number" min="1" class="small-number" @bind="_repeatEveryWeeks" />
+                    week(s)
+                </label>
+            }
+        }
+
+        @if (_errors.Count > 0)
+        {
+            <ul class="form-errors">
+                @foreach (var error in _errors)
+                {
+                    <li>@error</li>
+                }
+            </ul>
+        }
+
+        <div class="popup-buttons">
+            <button class="btn" @onclick="HandleCancel">Cancel</button>
+            <button class="btn btn-primary" @onclick="HandleSave">Save</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    // ----- Parameters (passed in from Home) -----
+    [Parameter] public Obligation? Existing { get; set; }               // null = add mode
+    [Parameter] public List<Course> Courses { get; set; } = new();       // for the course dropdown
+    [Parameter] public EventCallback<Obligation> OnSave { get; set; }    // tells Home "save this"
+    [Parameter] public EventCallback OnCancel { get; set; }              // tells Home "close the form"
+
+    private static readonly Days[] AllDays =
+        { Days.Mon, Days.Tue, Days.Wed, Days.Thu, Days.Fri, Days.Sat, Days.Sun };
+
+    private bool IsEditMode => Existing is not null;
+
+    // ----- Form fields (the working copy) -----
+    private string _type = "Course";
+    private string _title = "";
+    private string _description = "";
+    private Days _days = Days.None;
+    private TimeOnly? _startTime;
+    private TimeOnly? _endTime;
+    private bool _repeats;
+    private int _repeatEveryWeeks = 1;
+    private string _courseIdText = "";     // dropdown value; turned into a Guid on save
+    private string _dueDayText = "";       // dropdown value; turned into a Days? on save
+    private List<string> _errors = new();
+
+    // Runs once when the form opens
+    protected override void OnInitialized()
+    {
+        if(Existing is not null) {
+            _type = Existing.GetTypeName();
+            _title = Existing.Title;
+            _description = Existing.Description;
+            _days = Existing.Days;
+            _startTime = Existing.StartTime;
+            _endTime = Existing.EndTime;
+            if(Existing.RepeatEveryWeeks is not null) {
+                _repeats = true;
+                _repeatEveryWeeks = Existing.RepeatEveryWeeks.Value;
+            }
+            if(Existing is Assignment a) {
+                _courseIdText = a.CourseID.ToString();
+                if(a.DueDay is not null) {
+                    _dueDayText = a.DueDay.ToString();
+                }
+            }
+        }
+    }
+
+    // Is this day's bit turned on in _days?
+    private bool IsDaySelected(Days day)
+    {
+        return (_days & day) != Days.None;
+    }
+
+    // Turn this day's bit on if it's off, or off if it's on
+    private void ToggleDay(Days day)
+    {
+        _days ^= day;
+    }
+
+    // Create a Course, Assignment, or Other from the form fields
+    private Obligation BuildObligation()
+    {
+        Obligation obligation;
+        if(_type == "Course") {
+            obligation = new Course();
+
+        } else if (_type == "Assignment") {
+            var assignment = new Assignment();
+            if (Guid.TryParse(_courseIdText, out Guid courseId)) {
+                assignment.CourseID = courseId;
+            }
+            if (Enum.TryParse<Days>(_dueDayText, out Days dueDay)) {
+                assignment.DueDay = dueDay;
+            }
+            obligation = assignment;
+            obligation.RepeatEveryWeeks = _repeats ? _repeatEveryWeeks : null;
+
+        } else {
+            obligation = new Other();
+            obligation.RepeatEveryWeeks = _repeats ? _repeatEveryWeeks : null;
+
+        }
+        obligation.Title = _title;
+        obligation.Description = _description;
+        obligation.Days = _days;
+        obligation.StartTime = _startTime;
+        obligation.EndTime = _endTime;
+        if(Existing is not null) {
+            obligation.Id = Existing.Id;
+            obligation.StartWeek = Existing.StartWeek;
+            obligation.RemovedThisWeek = Existing.RemovedThisWeek;
+
+        }
+        return obligation;
+
+    }
+
+    private async Task HandleSave()
+    {
+        Obligation obligation = BuildObligation();
+        _errors = obligation.Validate();
+        if(_errors.Count == 0) {
+            await OnSave.InvokeAsync(obligation);
+        }
+    }
+
+    private async Task HandleCancel()
+    {
+        await OnCancel.InvokeAsync();
+    }
+}
