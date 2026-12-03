@@ -9,6 +9,9 @@ planner.json
 # dotenv files
 .env
 
+#Part of Using a mac
+.DS_Store
+
 # User-specific files
 *.rsuser
 *.suo
